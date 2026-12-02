@@ -63,6 +63,40 @@ void check_allocation(void *checkPtr, int node) {
 	}
 }
 
+void object_allocation(std::string_view str, void *objPtr, uint64_t objSize, int node) {
+  long free_bytes = 0;
+  long total_bytes =0;
+  if (node == -1) {
+    node = numa_preferred();
+    printf ("Assuming malloc prefers node %d\n", node);
+  }
+  total_bytes = numa_node_size(node, &free_bytes);
+  if (total_bytes == -1) {
+      fprintf(stderr, "Failed to get size for NUMA node %d\n", node);
+      exit(1);
+    }
+  if ( ((uint64_t) free_bytes < objSize)) {
+        fprintf(stderr, "NUMA node %d does not have capacity , requested %ld GB\t , available  %ld GB\n", node,  objSize / (1024 * 1024*1024), free_bytes / (1024 * 1024*1024));
+      exit(1);
+  }
+  if (node == -1)
+    objPtr =  malloc (objSize);
+  else
+      objPtr = numa_alloc_onnode( objSize, node);
+	if ((objPtr) == NULL) { 
+		printf ("Allocation failed NULL in %d \n", node);
+		exit(1);
+	} else
+  {
+    *(int *)objPtr =0;
+    get_mempolicy(&node, NULL, 0, objPtr, MPOL_F_NODE | MPOL_F_ADDR);
+    std::cout << str ; 
+    printf(" in node %d size %ld GB \n", node, objSize / (1024 * 1024*1024));
+
+  }
+
+}
+
 void  __attribute__ ((noinline)) init_elem ( TYPE *ar1, uint64_t arCnt, TYPE inValue){
   	#pragma omp parallel for 
 	 for(uint64_t i=0; i<arCnt; i++) {
@@ -403,6 +437,14 @@ int main(int argc, char *argv[])
   check_allocation(out_PrecLeft, local_numa);
 	print_memory_usage(local_numa);
 	print_memory_usage(far_numa);
+
+  void *objTemp;
+  object_allocation("objMalloc", objTemp, ( numLat*numLon)*sizeof(TYPE), -1);
+  TYPE *objMalloc = (TYPE *) objTemp;
+  object_allocation("objLocalNuma", objTemp, ( numLat*numLon)*sizeof(TYPE), 0);
+  TYPE *objLocalNuma = (TYPE *) objTemp;
+  object_allocation("objFarNuma", objTemp, ( numLat*numLon)*sizeof(TYPE), 1);
+  TYPE *objFarNuma = (TYPE *) objTemp;
   
   #ifdef DEBUG 
     printf("start init_elem \n");
@@ -494,11 +536,11 @@ int main(int argc, char *argv[])
 	printf("prec %f %f ", *(out_PrecLeft+1), *(out_PrecLeft+((numLat*numLon)-5)));
 	
   print_time(str_run_option, start, finish);
-  free(out_PrecLeft);
+  //free(out_PrecLeft);
 	//free(root_Reg_Set);
-	free(root_Reg_Set_Idx);
+	//free(root_Reg_Set_Idx);
 	//free(soil_Reg_Reuse);
-	free(prec_Rand);
-	free(prec_Rand_Idx);
+	//free(prec_Rand);
+	//free(prec_Rand_Idx);
   return 0;
 }
